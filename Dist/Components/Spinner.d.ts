@@ -1,6 +1,6 @@
 import React from "react";
-import { BaseComponent } from "react-vextensions";
-import { FixHTMLProps, n } from "../@Types.js";
+import { BaseProps } from "react-vextensions";
+import { FixHTMLProps } from "../@Types.js";
 export type SpinnerProps = {
     enabled?: boolean;
     autoSize?: boolean;
@@ -8,21 +8,8 @@ export type SpinnerProps = {
     useEscape?: boolean;
     enforceRange?: boolean;
     validator?: (value: number) => boolean | string;
+    value?: (string | number | readonly string[] | undefined) | null;
     onChange?: (newValue: number, event: React.ChangeEvent<HTMLInputElement>) => any;
-} & Omit<FixHTMLProps<React.InputHTMLAttributes<HTMLInputElement>>, "onChange">;
-export declare class Spinner extends BaseComponent<SpinnerProps, {
-    editedValue: number | n;
-}> {
-    static defaultProps: {
-        step: string;
-        value: number;
-        min: number;
-        max: number;
-        enabled: boolean;
-        useEscape: boolean;
-    };
-    ComponentDidMountOrUpdate(): void;
-    ValidateValue(value: number): void;
-    root: HTMLInputElement | n;
-    render(): React.JSX.Element;
-}
+} & BaseProps & Omit<FixHTMLProps<React.InputHTMLAttributes<HTMLInputElement>>, "value" | "onChange">;
+export declare function ValidateValueForSpinnerEl(root: HTMLInputElement | null, value: number, validator: SpinnerProps["validator"], title: string | undefined): void;
+export declare const Spinner: (props: SpinnerProps) => React.JSX.Element;

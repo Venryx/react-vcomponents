@@ -1,9 +1,3 @@
-var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
-    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
-    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
-    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
-    return c > 3 && r && Object.defineProperty(target, key, r), r;
-};
 var __rest = (this && this.__rest) || function (s, e) {
     var t = {};
     for (var p in s) if (Object.prototype.hasOwnProperty.call(s, p) && e.indexOf(p) < 0)
@@ -15,82 +9,94 @@ var __rest = (this && this.__rest) || function (s, e) {
         }
     return t;
 };
-import React from "react";
-import { BaseComponent, ApplyBasicStyles } from "react-vextensions";
+import React, { useEffect } from "react";
+import { BasicStyles } from "react-vextensions";
 import keycode from "keycode";
 import { E, NumberCES_KeepBetween } from "../Internals/FromJSVE.js";
-let Spinner = class Spinner extends BaseComponent {
-    ComponentDidMountOrUpdate() {
-        this.ValidateValue(this.props.value);
+const VALUE_IS_UNCHANGED = Symbol("VALUE_IS_UNCHANGED");
+export function ValidateValueForSpinnerEl(root, value, validator, title) {
+    if (validator == null) {
+        /*if (root?.validity.customError) {
+            root?.setCustomValidity(null as any);
+        }*/
+        return;
     }
-    ValidateValue(value) {
-        var _a, _b, _c;
-        const { validator } = this.props;
-        if (validator == null) {
-            /*if (this.root?.validity.customError) {
-                this.root?.setCustomValidity(null as any);
-            }*/
-            return;
-        }
-        const result = validator(value);
-        if (result == true)
-            (_a = this.root) === null || _a === void 0 ? void 0 : _a.setCustomValidity("");
-        else if (result == false)
-            (_b = this.root) === null || _b === void 0 ? void 0 : _b.setCustomValidity("Value is invalid.");
-        else
-            (_c = this.root) === null || _c === void 0 ? void 0 : _c.setCustomValidity(result);
+    if (root == null)
+        return;
+    let validityMessage;
+    const result = validator(value);
+    if (result == true)
+        validityMessage = "";
+    else if (result == false)
+        validityMessage = "Value is invalid.";
+    else
+        validityMessage = result;
+    root.setCustomValidity(validityMessage);
+    // if a validity message exists, show that; else, show user-provided title
+    root.title = validityMessage || title || "";
+}
+export const Spinner = (props) => {
+    const { autoSize, instant, enforceRange, validator, onChange, value, title, style, onBlur, onKeyDown, 
+    // props with defaults
+    step = "any", // step:any allows decimal values, but keeps the up/down buttons working (+1/-1)
+    min = 0, max = Number.MAX_SAFE_INTEGER, placeholder = "—", enabled = true, useEscape = true } = props, rest = __rest(props, ["autoSize", "instant", "enforceRange", "validator", "onChange", "value", "title", "style", "onBlur", "onKeyDown", "step", "min", "max", "placeholder", "enabled", "useEscape"]);
+    const rootRef = React.useRef(null);
+    const [editedValue, setEditedValue] = React.useState(VALUE_IS_UNCHANGED);
+    useEffect(() => {
+        ValidateValueForSpinnerEl(rootRef.current, value, validator, title);
+    }, [value, validator, title]);
+    const styleFinal = E({ color: "#000" }, BasicStyles(props), style);
+    //if (max == Number.MAX_SAFE_INTEGER && !("width" in style)) {
+    if (!autoSize && !("width" in styleFinal)) {
+        styleFinal.width = 60;
     }
-    render() {
-        let _a = this.props, { enabled, autoSize, instant, useEscape, enforceRange, validator, onChange, step, min, max, value, title, style, onBlur, onKeyDown } = _a, rest = __rest(_a, ["enabled", "autoSize", "instant", "useEscape", "enforceRange", "validator", "onChange", "step", "min", "max", "value", "title", "style", "onBlur", "onKeyDown"]);
-        let { editedValue } = this.state;
-        style = E({ color: "#000" }, style);
-        //if (max == Number.MAX_SAFE_INTEGER && !("width" in style)) {
-        if (!autoSize && !("width" in style)) {
-            style.width = 60;
-        }
-        return (React.createElement("input", Object.assign({}, rest, { ref: c => void (this.root = c), type: "number", step: step, min: min, max: max, value: editedValue != null ? editedValue : (value || 0), disabled: enabled != true, title: title !== null && title !== void 0 ? title : undefined, style: style, onChange: e => {
-                var newVal = Number(e.target.value);
-                if (enforceRange)
-                    newVal = NumberCES_KeepBetween(newVal, min, max);
-                if (newVal == editedValue)
-                    return; // if no change, ignore event
-                this.ValidateValue(newVal);
-                if (!instant) {
-                    this.SetState({ editedValue: newVal });
-                }
-                else {
-                    if (onChange)
-                        onChange(newVal, e);
-                    this.SetState({ editedValue: null });
-                }
-            }, onBlur: e => {
-                var newVal = Number(e.target.value);
-                if (newVal == value)
-                    return; // if no change, ignore event
-                if (!instant) {
-                    if (onChange)
-                        onChange(newVal, e);
-                    this.SetState({ editedValue: null });
-                }
-                if (onBlur)
-                    return onBlur(e);
-            }, onKeyDown: e => {
-                if (!instant && useEscape && e.keyCode == keycode.codes.esc)
-                    return void this.SetState({ editedValue: null });
-                if (onKeyDown)
-                    return onKeyDown(e);
-            } })));
-    }
+    return (React.createElement("input", Object.assign({}, rest, { ref: c => void (rootRef.current = c), type: "number", title: title !== null && title !== void 0 ? title : undefined, style: styleFinal, disabled: enabled != true, step: step, min: min, max: max, placeholder: placeholder, value: editedValue !== VALUE_IS_UNCHANGED
+            ? editedValue
+            // convert null to "", to avoid react "uncontrolled mode" (browser converts null to "" anyway)
+            : (value !== null && value !== void 0 ? value : ""), onChange: e => {
+            let text = e.target.value;
+            let newVal = text == "" || text == "-" ? text : Number(text);
+            if (typeof newVal == "number" && enforceRange) {
+                newVal = (NumberCES_KeepBetween(newVal, min, max));
+            }
+            if (newVal == editedValue)
+                return; // if no change, ignore event
+            // don't validate "" and "-"; they are always "valid" (ie. user restarting, or beginning a negative number)
+            if (newVal != "" && newVal != "-") {
+                ValidateValueForSpinnerEl(rootRef.current, newVal, validator, title);
+            }
+            // If new-val is "-" (ie. start of user typing negative number), that's the one case where we don't
+            // immediately call onChange; wait till an actual number is entered.
+            if (instant && newVal != "-") {
+                if (onChange)
+                    onChange(newVal, e);
+                // reset edited-value; this lets upstream's onChange->recalc->new-value flow take over again
+                // (probably add more elegant handling in the future, eg. set edited-value UNTIL upstream's new-value arrives)
+                setEditedValue(VALUE_IS_UNCHANGED);
+            }
+            else {
+                setEditedValue(newVal);
+            }
+        }, onBlur: e => {
+            const newVal = Number(e.target.value);
+            if (newVal == value)
+                return; // if no change, ignore event
+            if (!instant) {
+                if (onChange)
+                    onChange(newVal, e);
+                setEditedValue(VALUE_IS_UNCHANGED);
+            }
+            if (onBlur)
+                return onBlur(e);
+        }, onKeyDown: e => {
+            if (!instant && useEscape && e.keyCode == keycode.codes.esc) {
+                setEditedValue(VALUE_IS_UNCHANGED);
+                return;
+            }
+            if (onKeyDown)
+                return onKeyDown(e);
+        } })));
 };
-Spinner.defaultProps = {
-    step: "any", // step:any allows decimal values, but keeps the up/down buttons working (+1/-1)
-    value: 0, min: 0, max: Number.MAX_SAFE_INTEGER,
-    enabled: true, useEscape: true,
-};
-Spinner = __decorate([
-    ApplyBasicStyles
-], Spinner);
-export { Spinner };
 /*export class Spinner_Auto extends BaseComponent
         <{step?, min?, max?, enabled?, title?, style?, onFocus?,
             path: ()=>any, onChange?: (val: number)=>void}, {}> {
