@@ -11,5 +11,9 @@ export type SpinnerProps = {
     value?: (string | number | readonly string[] | undefined) | null;
     onChange?: (newValue: number, event: React.ChangeEvent<HTMLInputElement>) => any;
 } & BaseProps & Omit<FixHTMLProps<React.InputHTMLAttributes<HTMLInputElement>>, "value" | "onChange">;
+declare const VALUE_IS_UNCHANGED: unique symbol;
+type EditedValue = number | "" | "-" | typeof VALUE_IS_UNCHANGED;
 export declare function ValidateValueForSpinnerEl(root: HTMLInputElement | null, value: number, validator: SpinnerProps["validator"], title: string | undefined): void;
+export declare function GetEditedValueFromInputRawStr(str: string, props: SpinnerProps): EditedValue;
 export declare const Spinner: (props: SpinnerProps) => React.JSX.Element;
+export {};

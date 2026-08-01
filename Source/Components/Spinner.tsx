@@ -8,7 +8,7 @@ export type SpinnerProps = {
 	enabled?: boolean, autoSize?: boolean,
 	instant?: boolean, useEscape?: boolean,
 	enforceRange?: boolean, validator?: (value: number)=>boolean|string,
-	// add "null" as an option; this wrapper handles it, and it makes the code for some upstream usages cleaner
+	// add "null" as an option; this wrapper handles it, and it makes the code for some consumer usages cleaner
 	value?: (string | number | readonly string[] | undefined) | null,
 	onChange?: (newValue: number, event: React.ChangeEvent<HTMLInputElement>)=>any,
 } & BaseProps & Omit<FixHTMLProps<React.InputHTMLAttributes<HTMLInputElement>>, "value" | "onChange">;
@@ -36,6 +36,17 @@ export function ValidateValueForSpinnerEl(root: HTMLInputElement | null, value: 
 	root.setCustomValidity(validityMessage);
 	// if a validity message exists, show that; else, show user-provided title
 	root.title = validityMessage || title || "";
+}
+
+export function GetEditedValueFromInputRawStr(str: string, props: SpinnerProps): EditedValue {
+	const {enforceRange, min, max} = props;
+	if (str == "") return "";
+	if (str == "-") return "-";
+	let result = Number(str);
+	if (enforceRange) {
+		result = NumberCES_KeepBetween(result, min as number, max as number);
+	}
+	return result;
 }
 
 export const Spinner = (props: SpinnerProps)=>{
@@ -77,42 +88,38 @@ export const Spinner = (props: SpinnerProps)=>{
 					: (value ?? "")
 			}
 			onChange={e=>{
-				let text = e.target.value;
-				let newVal: EditedValue = text == "" || text == "-" ? text : Number(text);
-				if (typeof newVal == "number" && enforceRange) {
-					newVal = (NumberCES_KeepBetween(newVal, min as number, max as number)) as any as number;
-				}
+				let newVal = GetEditedValueFromInputRawStr(e.target.value, props);
 				if (newVal == editedValue) return; // if no change, ignore event
 				// don't validate "" and "-"; they are always "valid" (ie. user restarting, or beginning a negative number)
 				if (newVal != "" && newVal != "-") {
 					ValidateValueForSpinnerEl(rootRef.current, newVal as number, validator, title);
 				}
 
-				// If new-val is "-" (ie. start of user typing negative number), that's the one case where we don't
-				// immediately call onChange; wait till an actual number is entered.
-				if (instant && newVal != "-") {
+				// even in instant mode, delay onChange for "" or "-" (user is just restarting, or beginning a negative number)
+				if (instant && newVal != "" && newVal != "-") {
 					if (onChange) onChange(newVal as number, e);
-					// reset edited-value; this lets upstream's onChange->recalc->new-value flow take over again
-					// (probably add more elegant handling in the future, eg. set edited-value UNTIL upstream's new-value arrives)
+					// reset edited-value; this lets consumer's onChange->recalc->new-value flow take over again
+					// (probably add more elegant handling in the future, eg. set edited-value UNTIL consumer's new-value arrives)
 					setEditedValue(VALUE_IS_UNCHANGED);
 				} else {
 					setEditedValue(newVal);
 				}
 			}}
 			onBlur={e=>{
-				const newVal = Number(e.target.value);
-				if (newVal == value) return; // if no change, ignore event
+				const newVal = GetEditedValueFromInputRawStr(e.target.value, props);
 
-				if (!instant) {
+				// onBlur only triggers onChange if in delayed/non-instant mode, edited-value is changed from orig, and it's a valid number
+				if (!instant && newVal != value && typeof newVal == "number") {
 					if (onChange) onChange(newVal, e);
-					setEditedValue(VALUE_IS_UNCHANGED);
 				}
+
+				setEditedValue(VALUE_IS_UNCHANGED);
 				if (onBlur) return onBlur(e);
 			}}
 			onKeyDown={e=>{
 				if (!instant && useEscape && e.keyCode == keycode.codes.esc) {
 					setEditedValue(VALUE_IS_UNCHANGED);
-					return;
+					//e.preventDefault(); // commented; leave this up to consumer, to decide whether to add
 				}
 				if (onKeyDown) return onKeyDown(e);
 			}}/>
