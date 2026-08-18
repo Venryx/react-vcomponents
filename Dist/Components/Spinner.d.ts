@@ -8,8 +8,9 @@ export type SpinnerProps = {
     useEscape?: boolean;
     enforceRange?: boolean;
     validator?: (value: number) => boolean | string;
-    value?: (string | number | readonly string[] | undefined) | null;
+    value?: number | undefined | null;
     onChange?: (newValue: number, event: React.ChangeEvent<HTMLInputElement>) => any;
+    onChange2?: (newValue: number | null, event: React.ChangeEvent<HTMLInputElement>) => any;
 } & BaseProps & Omit<FixHTMLProps<React.InputHTMLAttributes<HTMLInputElement>>, "value" | "onChange">;
 declare const VALUE_IS_UNCHANGED: unique symbol;
 type EditedValue = number | "" | "-" | typeof VALUE_IS_UNCHANGED;

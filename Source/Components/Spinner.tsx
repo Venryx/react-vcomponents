@@ -9,8 +9,10 @@ export type SpinnerProps = {
 	instant?: boolean, useEscape?: boolean,
 	enforceRange?: boolean, validator?: (value: number)=>boolean|string,
 	// add "null" as an option; this wrapper handles it, and it makes the code for some consumer usages cleaner
-	value?: (string | number | readonly string[] | undefined) | null,
+	value?: number | undefined | null,
 	onChange?: (newValue: number, event: React.ChangeEvent<HTMLInputElement>)=>any,
+	// same as onChange, but newValue can be null (in the case where the value was cleared, ie. editedValue === "")
+	onChange2?: (newValue: number | null, event: React.ChangeEvent<HTMLInputElement>)=>any,
 } & BaseProps & Omit<FixHTMLProps<React.InputHTMLAttributes<HTMLInputElement>>, "value" | "onChange">;
 
 const VALUE_IS_UNCHANGED = Symbol("VALUE_IS_UNCHANGED");
@@ -40,8 +42,8 @@ export function ValidateValueForSpinnerEl(root: HTMLInputElement | null, value: 
 
 export function GetEditedValueFromInputRawStr(str: string, props: SpinnerProps): EditedValue {
 	const {enforceRange, min, max} = props;
-	if (str == "") return "";
-	if (str == "-") return "-";
+	if (str === "") return "";
+	if (str === "-") return "-";
 	let result = Number(str);
 	if (enforceRange) {
 		result = NumberCES_KeepBetween(result, min as number, max as number);
@@ -51,8 +53,9 @@ export function GetEditedValueFromInputRawStr(str: string, props: SpinnerProps):
 
 export const Spinner = (props: SpinnerProps)=>{
 	const {
-		autoSize, instant, enforceRange, validator, onChange,
-		value, title, style, onBlur, onKeyDown,
+		autoSize, instant, enforceRange, validator, onChange, onChange2,
+		value = null, // this consolidates `undefined | null` -> `null`
+		title, style, onBlur, onKeyDown,
 		// props with defaults
 		step = "any", // step:any allows decimal values, but keeps the up/down buttons working (+1/-1)
 		min = 0,
@@ -67,8 +70,32 @@ export const Spinner = (props: SpinnerProps)=>{
 	const [editedValue, setEditedValue] = React.useState<EditedValue>(VALUE_IS_UNCHANGED);
 
 	useEffect(()=>{
-		ValidateValueForSpinnerEl(rootRef.current, value as number, validator, title);
+		if (value == null) return;
+		ValidateValueForSpinnerEl(rootRef.current, value, validator, title);
 	}, [value, validator, title]);
+
+	// Commits an edited-value to the consumer, ie. sends it to the change-listeners. Cases:
+	// * number: sent to both onChange and onChange2.
+	// * "" (cleared field): sent to onChange2 only, as null (onChange can only accept numbers).
+	// * "-": sent to neither; it's purely an interim value (ie. user beginning a negative number).
+	// (In all cases, the commit is skipped if the resulting value matches the consumer's value-prop already.)
+	const CommitChange = (newVal: EditedValue, e: React.ChangeEvent<HTMLInputElement>)=>{
+		if (newVal === VALUE_IS_UNCHANGED) return false; // nothing to commit yet
+		if (newVal === "-") return false; // "-" is an interim value, not committed
+		let newVal_asNullableNumber: number|null = newVal === "" ? null : newVal;
+		if (newVal_asNullableNumber === value) return false; // no change from consumer's value-prop, so ignore
+		
+		let handlerCalled = false;
+		if (onChange && newVal_asNullableNumber !== null) {
+			onChange(newVal_asNullableNumber, e);
+			handlerCalled = true;
+		}
+		if (onChange2) {
+			onChange2(newVal_asNullableNumber, e);
+			handlerCalled = true;
+		}
+		return handlerCalled;
+	};
 
 	const styleFinal = E({color: "#000"}, BasicStyles(props), style);
 	//if (max == Number.MAX_SAFE_INTEGER && !("width" in style)) {
@@ -88,18 +115,15 @@ export const Spinner = (props: SpinnerProps)=>{
 					: (value ?? "")
 			}
 			onChange={e=>{
-				let newVal = GetEditedValueFromInputRawStr(e.target.value, props);
-				if (newVal == editedValue) return; // if no change, ignore event
+				const newVal = GetEditedValueFromInputRawStr(e.target.value, props);
+				if (newVal === editedValue) return; // if no change (eg. clamped to old), ignore event
 				// don't validate "" and "-"; they are always "valid" (ie. user restarting, or beginning a negative number)
-				if (newVal != "" && newVal != "-") {
-					ValidateValueForSpinnerEl(rootRef.current, newVal as number, validator, title);
+				if (typeof newVal == "number") {
+					ValidateValueForSpinnerEl(rootRef.current, newVal, validator, title);
 				}
 
-				// even in instant mode, delay onChange for "" or "-" (user is just restarting, or beginning a negative number)
-				if (instant && newVal != "" && newVal != "-") {
-					if (onChange) onChange(newVal as number, e);
-					// reset edited-value; this lets consumer's onChange->recalc->new-value flow take over again
-					// (probably add more elegant handling in the future, eg. set edited-value UNTIL consumer's new-value arrives)
+				// in instant mode, each edit is committed right away (in delayed mode, it's the onBlur handler that commits)
+				if (instant && CommitChange(newVal, e)) {
 					setEditedValue(VALUE_IS_UNCHANGED);
 				} else {
 					setEditedValue(newVal);
@@ -108,12 +132,11 @@ export const Spinner = (props: SpinnerProps)=>{
 			onBlur={e=>{
 				const newVal = GetEditedValueFromInputRawStr(e.target.value, props);
 
-				// onBlur only triggers onChange if in delayed/non-instant mode, edited-value is changed from orig, and it's a valid number
-				if (!instant && newVal != value && typeof newVal == "number") {
-					if (onChange) onChange(newVal, e);
+				// in delayed/non-instant mode, blurring is what commits the edit (in instant mode, the onChange handler committed it already)
+				if (!instant && CommitChange(newVal, e)) {
+					setEditedValue(VALUE_IS_UNCHANGED);
 				}
 
-				setEditedValue(VALUE_IS_UNCHANGED);
 				if (onBlur) return onBlur(e);
 			}}
 			onKeyDown={e=>{
@@ -125,7 +148,6 @@ export const Spinner = (props: SpinnerProps)=>{
 			}}/>
 	);
 };
-
 
 /*export class Spinner_Auto extends BaseComponent
 		<{step?, min?, max?, enabled?, title?, style?, onFocus?,
